@@ -5,8 +5,10 @@ spring:
     default: local
     group:
       docker: local
+
 server:
   port: 8085
+
 management:
   endpoints:
     web:
