@@ -1,0 +1,25 @@
+app:
+  aws:
+    region: ${AWS_REGION:us-east-1}
+    access-key: ${AWS_ACCESS_KEY_ID:x}
+    secret-key: ${AWS_SECRET_ACCESS_KEY:x}
+
+    dynamodb:
+      endpoint: ${DYNAMODB_ENDPOINT:http://localhost:8000}
+      table-name: ${NOTIFICATION_TABLE:notification_deliveries}
+
+    sqs:
+      endpoint: ${AWS_SQS_ENDPOINT:http://localhost:9324}
+      queue-name: ${AWS_SQS_ORDER_QUEUE:order-events}
+
+  user-service:
+    base-url: ${USER_SERVICE_URL:http://localhost:8081}
+    token: ${USER_SERVICE_TOKEN:}
+
+  notification:
+    consumer-enabled: ${NOTIFICATION_CONSUMER_ENABLED:false}
+    poll-delay-ms: 2000
+
+  security:
+    local-jwt:
+      secret: ${LOCAL_JWT_SECRET:luxe-retail-local-dev-jwt-secret-key-min-32-chars!!}

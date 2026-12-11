@@ -1,0 +1,209 @@
+package com.luxeretail.notification.application.service;
+
+import com.luxeretail.notification.application.dto.OrderEvent;
+import com.luxeretail.notification.application.port.outbound.CustomerContactPort;
+import com.luxeretail.notification.application.port.outbound.NotificationRepository;
+import com.luxeretail.notification.application.port.outbound.NotificationSender;
+import com.luxeretail.notification.domain.*;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+import java.time.Instant;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class NotificationServiceTest {
+
+    private NotificationRepository repository;
+    private NotificationSender sender;
+    private CustomerContactPort customerContactPort;
+    private NotificationService service;
+
+    private final String eventId = "event-001";
+    private final String recipientKey = "EMAIL#customer-001";
+
+    @BeforeEach
+    void setUp() {
+
+        repository = mock(NotificationRepository.class);
+        sender = mock(NotificationSender.class);
+        customerContactPort = mock(CustomerContactPort.class);
+
+        service = new NotificationService(
+                repository,
+                sender,
+                customerContactPort
+        );
+    }
+
+    private OrderEvent createEvent() {
+
+        return new OrderEvent(
+                eventId,
+                "OrderCreated",
+                "order-001",
+                "LR-2026-001000",
+                "customer-001",
+                "USD",
+                2000L,
+                null,
+                null
+        );
+    }
+
+    private NotificationDelivery createDelivery(
+            DeliveryStatus status,
+            int attempts
+    ) {
+
+        return new NotificationDelivery(
+                eventId,
+                recipientKey,
+                "order-001",
+                "customer-001",
+                NotificationChannel.EMAIL,
+                "ORDER_CREATED",
+                "en",
+                status,
+                attempts,
+                status == DeliveryStatus.SENT
+                        ? "LOCAL-001" : null,
+                null,
+                null,
+                status == DeliveryStatus.SENT
+                        ? Instant.now() : null
+        );
+    }
+
+    @Test
+    void shouldSendNotificationSuccessfully() {
+
+        when(repository.createIfAbsent(any()))
+                .thenReturn(true);
+
+        when(repository.findById(eventId, recipientKey))
+                .thenReturn(Optional.of(
+                        createDelivery(DeliveryStatus.PENDING, 0)
+                ));
+
+        when(repository.updateIfUnchanged(any(), any()))
+                .thenReturn(true);
+
+        when(customerContactPort.findByCustomerId("customer-001"))
+                .thenReturn(Optional.of(
+                        new CustomerContactPort.CustomerContact(
+                                "customer-001",
+                                "test@example.com",
+                                "en"
+                        )
+                ));
+
+        when(sender.send(
+                eq(NotificationChannel.EMAIL),
+                eq("test@example.com"),
+                anyString(),
+                anyString()
+        )).thenReturn("LOCAL-001");
+
+        service.process(createEvent());
+
+        ArgumentCaptor<NotificationDelivery> captor =
+                ArgumentCaptor.forClass(NotificationDelivery.class);
+
+        verify(repository, times(2))
+                .updateIfUnchanged(any(), captor.capture());
+
+        NotificationDelivery result = captor.getValue();
+
+        assertEquals(DeliveryStatus.SENT, result.status());
+        assertEquals(1, result.attemptCount());
+        assertEquals("LOCAL-001", result.providerMessageId());
+        assertNotNull(result.sentAt());
+
+        verify(sender, times(1)).send(
+                any(), anyString(), anyString(), anyString()
+        );
+    }
+
+    @Test
+    void shouldIgnoreAlreadySentEvent() {
+
+        when(repository.createIfAbsent(any()))
+                .thenReturn(false);
+
+        when(repository.findById(eventId, recipientKey))
+                .thenReturn(Optional.of(
+                        createDelivery(DeliveryStatus.SENT, 1)
+                ));
+
+        service.process(createEvent());
+
+        verifyNoInteractions(sender);
+        verifyNoInteractions(customerContactPort);
+
+        verify(repository, never())
+                .updateIfUnchanged(any(), any());
+    }
+
+    @Test
+    void shouldMarkDeliveryFailedWhenCustomerNotFound() {
+
+        when(repository.createIfAbsent(any()))
+                .thenReturn(true);
+
+        when(repository.findById(eventId, recipientKey))
+                .thenReturn(Optional.of(
+                        createDelivery(DeliveryStatus.PENDING, 0)
+                ));
+
+        when(repository.updateIfUnchanged(any(), any()))
+                .thenReturn(true);
+
+        when(customerContactPort.findByCustomerId("customer-001"))
+                .thenReturn(Optional.empty());
+
+        assertThrows(
+                RuntimeException.class,
+                () -> service.process(createEvent())
+        );
+
+        ArgumentCaptor<NotificationDelivery> captor =
+                ArgumentCaptor.forClass(NotificationDelivery.class);
+
+        verify(repository, times(2))
+                .updateIfUnchanged(any(), captor.capture());
+
+        NotificationDelivery result = captor.getValue();
+
+        assertEquals(DeliveryStatus.FAILED, result.status());
+        assertEquals(1, result.attemptCount());
+        assertEquals("DELIVERY_FAILED", result.lastErrorCode());
+        assertNotNull(result.nextAttemptAt());
+
+        verifyNoInteractions(sender);
+    }
+
+    @Test
+    void shouldStopAfterMaximumAttempts() {
+
+        when(repository.createIfAbsent(any()))
+                .thenReturn(false);
+
+        when(repository.findById(eventId, recipientKey))
+                .thenReturn(Optional.of(
+                        createDelivery(DeliveryStatus.FAILED, 3)
+                ));
+
+        assertThrows(
+                RuntimeException.class,
+                () -> service.process(createEvent())
+        );
+
+        verifyNoInteractions(sender);
+        verifyNoInteractions(customerContactPort);
+    }
+}

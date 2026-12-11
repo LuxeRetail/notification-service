@@ -1,0 +1,26 @@
+spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${COGNITO_ISSUER_URI}
+app:
+  aws:
+    region: ${AWS_REGION:us-east-1}
+
+    dynamodb:
+      endpoint: ""
+      table-name: ${NOTIFICATION_TABLE:notification_deliveries}
+
+    sqs:
+      endpoint: ""
+      queue-name: ${AWS_SQS_ORDER_QUEUE:order-events}
+
+  notification:
+    from-email: ${SES_FROM_EMAIL}
+    consumer-enabled: ${NOTIFICATION_CONSUMER_ENABLED:false}
+    poll-delay-ms: 2000
+
+  user-service:
+    base-url: ${USER_SERVICE_URL}
+    token: ${USER_SERVICE_TOKEN}
