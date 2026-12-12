@@ -161,3 +161,20 @@ LuxeRetail Flash Sale Microservices Platform
 Cloud Computing – Case Study 4
 
 The Open University of Sri Lanka (OUSL)
+
+## Event contract and delivery reliability
+
+Order v1 envelopes and SQS attributes must agree on event ID, type, Order ID, schema version
+and correlation ID. Unsupported/malformed events cannot create deliveries. Notifications use a
+stable `(event_id, EMAIL)` idempotency key and reject attempts to reuse an event ID for a different
+customer or Order. Work is claimed conditionally before contacting User or sending email.
+
+The consumer uses a 180-second visibility timeout and a 120-second processing lease. Failed
+attempts persist a retry deadline. Terminal or third-receive failures are copied to the DLQ before
+source acknowledgement; failure to copy retains the source. Broker redrive after five receives
+is a fallback. A crash between quarantine copy and source acknowledgement can duplicate the DLQ
+copy, which is acceptable for at-least-once recovery. A provider-send/DB-commit crash can similarly
+repeat external email; provider-level exactly-once delivery is not claimed.
+
+The infrastructure communication regression checks verify duplicate suppression, quarantine,
+broker persistence/recovery and compensation. Local SENT records represent simulated email.

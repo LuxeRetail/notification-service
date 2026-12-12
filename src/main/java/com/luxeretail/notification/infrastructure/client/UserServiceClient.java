@@ -53,8 +53,9 @@ public class UserServiceClient implements CustomerContactPort {
                     .retrieve()
                     .body(CustomerResponse.class);
 
-            if (response == null) {
-                return Optional.empty();
+            if (response == null || !customerId.equals(response.customerId())
+                    || response.contactEmail() == null || !response.contactEmail().matches("[^@\\s]+@[^@\\s]+\\.[^@\\s]+")) {
+                throw new IllegalStateException("User Service returned an invalid customer contact");
             }
 
             return Optional.of(new CustomerContact(

@@ -24,7 +24,7 @@ class NotificationServiceTest {
     private NotificationService service;
 
     private final String eventId = "event-001";
-    private final String recipientKey = "EMAIL#customer-001";
+    private final String recipientKey = "EMAIL";
 
     @BeforeEach
     void setUp() {
@@ -205,5 +205,14 @@ class NotificationServiceTest {
 
         verifyNoInteractions(sender);
         verifyNoInteractions(customerContactPort);
+    }
+
+    @Test
+    void eventIdCannotBeReusedForDifferentCustomer() {
+        when(repository.findById(eventId, recipientKey)).thenReturn(Optional.of(createDelivery(DeliveryStatus.SENT, 1)));
+        var conflicting = new OrderEvent(eventId, "OrderCreated", "order-001", "LR-2026-001000",
+                "different-customer", "USD", 2000L, null, null);
+        assertThrows(IllegalArgumentException.class, () -> service.process(conflicting));
+        verifyNoInteractions(sender, customerContactPort);
     }
 }

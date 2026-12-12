@@ -35,6 +35,7 @@ public class SqsOrderEventConsumer {
     private final ProcessOrderEventUseCase useCase;
 
     private String queueUrl;
+    private String deadLetterUrl;
 
     public SqsOrderEventConsumer(
             SqsClient sqsClient,
@@ -60,8 +61,9 @@ public class SqsOrderEventConsumer {
                     request.queueUrl(url)
                             .maxNumberOfMessages(1)
                             .waitTimeSeconds(10)
-                            .visibilityTimeout(120)
-                            .messageAttributeNames("All"));
+                            .visibilityTimeout(180)
+                            .messageAttributeNames("All")
+                            .messageSystemAttributeNames(software.amazon.awssdk.services.sqs.model.MessageSystemAttributeName.APPROXIMATE_RECEIVE_COUNT));
 
             for (Message message : response.messages()) {
                 processMessage(url, message);
@@ -111,10 +113,40 @@ public class SqsOrderEventConsumer {
 
             // Do not delete failed messages.
             // SQS makes them available for retry.
+            int received = Integer.parseInt(message.attributes().getOrDefault(
+                    software.amazon.awssdk.services.sqs.model.MessageSystemAttributeName.APPROXIMATE_RECEIVE_COUNT, "1"));
+            boolean terminal = exception instanceof IllegalArgumentException
+                    || exception instanceof com.fasterxml.jackson.core.JsonProcessingException || received >= 3;
+            if (terminal) {
+                try {
+                    if (deadLetterUrl == null) {
+                        deadLetterUrl = sqsClient.getQueueUrl(request -> request.queueName(properties.sqs().queueName() + "-dlq")).queueUrl();
+                    }
+                    var attributes = new java.util.HashMap<>(message.messageAttributes());
+                    attributes.put("originalMessageId", software.amazon.awssdk.services.sqs.model.MessageAttributeValue.builder()
+                            .dataType("String").stringValue(message.messageId()).build());
+                    String dlq = deadLetterUrl;
+                    sqsClient.sendMessage(request -> request.queueUrl(dlq).messageBody(message.body()).messageAttributes(attributes));
+                    // Ack only after the quarantine copy was accepted. Crash recovery may duplicate DLQ copies, never lose one.
+                    sqsClient.deleteMessage(request -> request.queueUrl(url).receiptHandle(message.receiptHandle()));
+                    return;
+                } catch (RuntimeException quarantineFailure) {
+                    deadLetterUrl = null;
+                    log.warn("Could not quarantine message {}; retaining source", message.messageId());
+                }
+            }
+            int delay = exception instanceof com.luxeretail.notification.application.service.DeliveryRetryException retry
+                    ? retry.retryAfterSeconds() : 5;
+            try {
+                sqsClient.changeMessageVisibility(request -> request.queueUrl(url)
+                        .receiptHandle(message.receiptHandle()).visibilityTimeout(delay));
+            } catch (RuntimeException visibilityFailure) {
+                log.warn("Could not defer failed message {}", message.messageId());
+            }
         }
     }
 
-    private OrderEvent parseEvent(Message message)
+    OrderEvent parseEvent(Message message)
             throws Exception {
 
         JsonNode body =
@@ -130,6 +162,37 @@ public class SqsOrderEventConsumer {
             throw new IllegalArgumentException(
                     "Missing eventId message attribute"
             );
+        }
+
+        if (body == null || !body.isObject() || !body.path("schemaVersion").isIntegralNumber()
+                || body.path("schemaVersion").intValue() != 1) {
+            throw new IllegalArgumentException("Unsupported order event schema version");
+        }
+        String eventId = text(body, "eventId");
+        if (!eventIdAttribute.stringValue().equals(eventId)) {
+            throw new IllegalArgumentException("Event ID body/attribute mismatch");
+        }
+        java.util.UUID.fromString(eventId);
+        java.util.UUID.fromString(text(body, "orderId"));
+        java.time.Instant.parse(text(body, "occurredAt"));
+        String eventType = text(body, "eventType");
+        if (!java.util.Set.of("OrderCreated", "OrderReserved", "OrderCancelled", "OrderReservationFailed").contains(eventType == null ? "" : eventType)
+                || !"order-service".equals(text(body, "source"))
+                || !text(body, "orderId").equals(text(body, "correlationId"))
+                || text(body, "orderNumber") == null || text(body, "orderNumber").isBlank()
+                || text(body, "customerId") == null || text(body, "customerId").isBlank()
+                || text(body, "currency") == null || !text(body, "currency").matches("[A-Z]{3}")) {
+            throw new IllegalArgumentException("Invalid order event envelope");
+        }
+        for (String field : java.util.List.of("eventType", "orderId", "schemaVersion", "correlationId")) {
+            var attribute = message.messageAttributes().get(field);
+            if (attribute == null || !body.path(field).asText().equals(attribute.stringValue())) {
+                throw new IllegalArgumentException("Event message attribute mismatch: " + field);
+            }
+        }
+        if ("OrderCreated".equals(eventType) && (!body.path("totalMinor").isIntegralNumber()
+                || !body.path("totalMinor").canConvertToLong() || body.path("totalMinor").longValue() < 0)) {
+            throw new IllegalArgumentException("Invalid event total");
         }
 
         return new OrderEvent(
@@ -151,8 +214,8 @@ public class SqsOrderEventConsumer {
 
     private String text(JsonNode node, String field) {
 
-        return node.hasNonNull(field)
-                ? node.get(field).asText()
+        return node.hasNonNull(field) && node.get(field).isTextual()
+                ? node.get(field).textValue()
                 : null;
     }
 

@@ -52,7 +52,7 @@ public class SqsQueueInitializer implements ApplicationRunner {
         String redrivePolicy = """
                 {
                   "deadLetterTargetArn": "%s",
-                  "maxReceiveCount": "3"
+                  "maxReceiveCount": "5"
                 }
                 """.formatted(dlqArn);
 
@@ -60,7 +60,9 @@ public class SqsQueueInitializer implements ApplicationRunner {
                 request.queueUrl(queueUrl)
                         .attributes(Map.of(
                                 QueueAttributeName.REDRIVE_POLICY,
-                                redrivePolicy
+                                redrivePolicy,
+                                QueueAttributeName.VISIBILITY_TIMEOUT, "180",
+                                QueueAttributeName.MESSAGE_RETENTION_PERIOD, "345600"
                         )));
     }
 

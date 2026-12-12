@@ -40,7 +40,8 @@ public class NotificationService implements
 
                 NotificationTemplate template = NotificationTemplate.from(event);
 
-                String recipientKey = "EMAIL#" + event.customerId();
+                // One recipient per event/channel. A conflicting customer cannot bypass event deduplication.
+                String recipientKey = "EMAIL";
 
                 NotificationDelivery initial = new NotificationDelivery(
                                 event.eventId(),
@@ -63,6 +64,11 @@ public class NotificationService implements
                                 .findById(event.eventId(), recipientKey)
                                 .orElseThrow();
 
+                if (!current.orderId().equals(event.orderId()) || !current.customerId().equals(event.customerId())
+                                || !current.templateCode().equals(template.code())) {
+                        throw new IllegalArgumentException("Event ID already belongs to different event data");
+                }
+
                 if (current.status() == DeliveryStatus.SENT) {
                         return;
                 }
@@ -72,19 +78,17 @@ public class NotificationService implements
                         if (current.nextAttemptAt() == null
                                         || current.nextAttemptAt().isAfter(Instant.now())) {
 
-                                throw new IllegalStateException(
-                                                "Delivery already processing");
+                                throw new DeliveryRetryException("Delivery already processing", remaining(current.nextAttemptAt()));
                         }
                 }
 
                 if (current.attemptCount() >= MAX_ATTEMPTS) {
-                        throw new IllegalStateException(
-                                        "Maximum delivery attempts reached");
+                        throw new DeliveryRetryException("Maximum delivery attempts reached; awaiting queue dead-letter redrive", 60);
                 }
 
                 if (current.nextAttemptAt() != null
                                 && current.nextAttemptAt().isAfter(Instant.now())) {
-                        throw new IllegalStateException("Retry not due yet");
+                        throw new DeliveryRetryException("Retry not due yet", remaining(current.nextAttemptAt()));
                 }
 
                 NotificationDelivery processing = changeStatus(
@@ -97,8 +101,7 @@ public class NotificationService implements
                                 null);
 
                 if (!repository.updateIfUnchanged(current, processing)) {
-                        throw new IllegalStateException(
-                                        "Concurrent delivery update");
+                        throw new DeliveryRetryException("Concurrent delivery update", 120);
                 }
 
                 String providerId;
@@ -124,7 +127,7 @@ public class NotificationService implements
                 } catch (RuntimeException exception) {
 
                         Instant nextAttempt = processing.attemptCount() < MAX_ATTEMPTS
-                                        ? Instant.now().plusSeconds(60)
+                                        ? Instant.now().plusSeconds(60L * processing.attemptCount())
                                         : null;
 
                         NotificationDelivery failed = changeStatus(
@@ -142,7 +145,7 @@ public class NotificationService implements
                                                 exception);
                         }
 
-                        throw exception;
+                        throw new DeliveryRetryException("Delivery failed; queue retry required", 60 * processing.attemptCount());
                 }
 
                 NotificationDelivery sent = changeStatus(
@@ -205,5 +208,10 @@ public class NotificationService implements
 
         private boolean isBlank(String value) {
                 return value == null || value.isBlank();
+        }
+
+        private static int remaining(Instant due) {
+                return due == null ? PROCESSING_TIMEOUT_SECONDS
+                        : Math.max(1, (int) java.time.Duration.between(Instant.now(), due).getSeconds() + 1);
         }
 }
