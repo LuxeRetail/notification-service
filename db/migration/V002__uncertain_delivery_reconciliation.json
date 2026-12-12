@@ -1,0 +1,4 @@
+{
+  "description": "Expired processing leases and ambiguous provider sends are persisted as FAILED with last_error_code DELIVERY_OUTCOME_UNKNOWN, then quarantined. They are never resent automatically. Existing attributes and keys are unchanged; no backfill is required. Reconcile provider evidence before an explicitly authorized replay.",
+  "tables": []
+}

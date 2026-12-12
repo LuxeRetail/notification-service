@@ -89,11 +89,21 @@ The current email idempotency key is `(event_id, EMAIL)`.
 
 ### Database Provisioning
 
-Local development automatically initializes the notification table.
+Database schema history is maintained in:
 
-The production DynamoDB table must be provisioned before enabling the hosted notification consumer.
+- `db/migration/V001__baseline.json`
+- `db/migration/V002__uncertain_delivery_reconciliation.json`
 
-SQL migration scripts are not required for this DynamoDB-backed service. Existing local test records are not required for cloud deployment.
+V001 defines the baseline DynamoDB table and key schema.
+
+V002 documents uncertain delivery reconciliation behavior.
+No existing key changes or data backfill are required by V002.
+
+Local automatic table creation is controlled by
+`app.dynamodb.auto-create-tables`.
+
+Production database provisioning must be completed
+before enabling the notification consumer.
 
 ## API Endpoints
 
@@ -245,6 +255,14 @@ A crash between quarantine copy and source acknowledgement can duplicate the DLQ
 A provider-send/DB-commit crash can similarly repeat external email; provider-level exactly-once delivery is not claimed.
 
 The infrastructure communication regression checks verify duplicate suppression, quarantine, broker persistence/recovery and compensation. Local SENT records represent simulated email.
+
+Expired processing leases and ambiguous provider send
+outcomes are marked as FAILED with the error code
+DELIVERY_OUTCOME_UNKNOWN and quarantined.
+
+These deliveries are not automatically resent.
+Provider evidence must be reconciled before an
+explicitly authorized replay.
 
 ## Production Deployment
 
@@ -417,7 +435,8 @@ Deployment requires team approval. CI/CD and GitHub OIDC are deferred.
 
 - SQS provides at-least-once message delivery.
 - Duplicate external emails remain possible if the provider accepts a message before a worker crashes without persisting the SENT status.
-- A crash during the final delivery attempt may leave a PROCESSING record requiring recovery or operational review.
+- Uncertain delivery outcomes require manual provider
+  reconciliation before an authorized replay.
 - SES acceptance does not guarantee delivery to the recipient's inbox.
 - Mock email mode does not send actual emails.
 - SMS delivery is not implemented.
