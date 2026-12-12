@@ -72,6 +72,9 @@ public class NotificationService implements
                 if (current.status() == DeliveryStatus.SENT) {
                         return;
                 }
+                if ("DELIVERY_OUTCOME_UNKNOWN".equals(current.lastErrorCode())) {
+                        throw new IllegalArgumentException("Delivery outcome requires provider reconciliation before replay");
+                }
 
                 if (current.status() == DeliveryStatus.PROCESSING) {
 
@@ -80,6 +83,7 @@ public class NotificationService implements
 
                                 throw new DeliveryRetryException("Delivery already processing", remaining(current.nextAttemptAt()));
                         }
+                        quarantineUncertain(current);
                 }
 
                 if (current.attemptCount() >= MAX_ATTEMPTS) {
@@ -105,19 +109,21 @@ public class NotificationService implements
                 }
 
                 String providerId;
+                boolean sending = false;
 
                 try {
                         CustomerContactPort.CustomerContact contact = customerContactPort
                                         .findByCustomerId(event.customerId())
-                                        .orElseThrow(() -> new IllegalStateException(
+                                        .orElseThrow(() -> new IllegalArgumentException(
                                                         "Customer contact not found"));
 
                         if (contact.email() == null
                                         || contact.email().isBlank()) {
-                                throw new IllegalStateException(
+                                throw new IllegalArgumentException(
                                                 "Customer email not available");
                         }
 
+                        sending = true;
                         providerId = sender.send(
                                         NotificationChannel.EMAIL,
                                         contact.email(),
@@ -125,8 +131,15 @@ public class NotificationService implements
                                         template.message());
 
                 } catch (RuntimeException exception) {
+                        // SES cannot deduplicate a send whose response was lost. Never
+                        // automatically repeat an irreversible send with an unknown result.
+                        if (sending && !(exception instanceof software.amazon.awssdk.core.exception.SdkServiceException response
+                                && response.statusCode() >= 400 && response.statusCode() < 500)) {
+                                quarantineUncertain(processing);
+                        }
 
-                        Instant nextAttempt = processing.attemptCount() < MAX_ATTEMPTS
+                        boolean permanent = exception instanceof IllegalArgumentException;
+                        Instant nextAttempt = !permanent && processing.attemptCount() < MAX_ATTEMPTS
                                         ? Instant.now().plusSeconds(60L * processing.attemptCount())
                                         : null;
 
@@ -145,6 +158,7 @@ public class NotificationService implements
                                                 exception);
                         }
 
+                        if (permanent) { throw new IllegalArgumentException("Permanent delivery validation failure", exception); }
                         throw new DeliveryRetryException("Delivery failed; queue retry required", 60 * processing.attemptCount());
                 }
 
@@ -161,6 +175,15 @@ public class NotificationService implements
                         throw new IllegalStateException(
                                         "Failed to persist sent status");
                 }
+        }
+
+        private void quarantineUncertain(NotificationDelivery delivery) {
+                var uncertain = changeStatus(delivery, DeliveryStatus.FAILED, delivery.attemptCount(),
+                        null, "DELIVERY_OUTCOME_UNKNOWN", null, null);
+                if (!repository.updateIfUnchanged(delivery, uncertain)) {
+                        throw new DeliveryRetryException("Concurrent reconciliation update", 120);
+                }
+                throw new IllegalArgumentException("Delivery outcome unknown; reconcile provider evidence before replay");
         }
 
         @Override

@@ -14,6 +14,7 @@ import software.amazon.awssdk.services.dynamodb.model.*;
 
 @Component
 @Profile("local")
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name = "app.dynamodb.auto-create-tables", havingValue = "true")
 public class DynamoDbInitializer implements CommandLineRunner {
 
     private static final Logger log =

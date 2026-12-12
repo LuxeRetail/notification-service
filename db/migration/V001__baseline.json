@@ -1,0 +1,27 @@
+{
+  "tables": [
+    {
+      "TableName": "notification_deliveries",
+      "KeySchema": [
+        {
+          "AttributeName": "event_id",
+          "KeyType": "HASH"
+        },
+        {
+          "AttributeName": "channel_recipient_key",
+          "KeyType": "RANGE"
+        }
+      ],
+      "AttributeDefinitions": [
+        {
+          "AttributeName": "event_id",
+          "AttributeType": "S"
+        },
+        {
+          "AttributeName": "channel_recipient_key",
+          "AttributeType": "S"
+        }
+      ]
+    }
+  ]
+}

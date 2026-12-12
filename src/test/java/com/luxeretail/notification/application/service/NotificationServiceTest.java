@@ -80,6 +80,19 @@ class NotificationServiceTest {
     }
 
     @Test
+    void expiredProcessingLeaseIsQuarantinedWithoutAnotherProviderSend() {
+        var stale = new NotificationDelivery(eventId, recipientKey, "order-001", "customer-001", NotificationChannel.EMAIL,
+                "ORDER_CREATED", "en", DeliveryStatus.PROCESSING, 1, null, null, Instant.now().minusSeconds(10), null);
+        when(repository.findById(eventId, recipientKey)).thenReturn(Optional.of(stale));
+        when(repository.updateIfUnchanged(any(), any())).thenReturn(true);
+        assertThrows(IllegalArgumentException.class, () -> service.process(createEvent()));
+        var captor = ArgumentCaptor.forClass(NotificationDelivery.class);
+        verify(repository).updateIfUnchanged(eq(stale), captor.capture());
+        assertEquals("DELIVERY_OUTCOME_UNKNOWN", captor.getValue().lastErrorCode());
+        verifyNoInteractions(sender, customerContactPort);
+    }
+
+    @Test
     void shouldSendNotificationSuccessfully() {
 
         when(repository.createIfAbsent(any()))
@@ -182,7 +195,7 @@ class NotificationServiceTest {
         assertEquals(DeliveryStatus.FAILED, result.status());
         assertEquals(1, result.attemptCount());
         assertEquals("DELIVERY_FAILED", result.lastErrorCode());
-        assertNotNull(result.nextAttemptAt());
+        assertNull(result.nextAttemptAt());
 
         verifyNoInteractions(sender);
     }
