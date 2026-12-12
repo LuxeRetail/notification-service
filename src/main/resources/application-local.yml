@@ -14,12 +14,12 @@ app:
 
   user-service:
     base-url: ${USER_SERVICE_URL:http://localhost:8081}
-    token: ${USER_SERVICE_TOKEN:}
 
   notification:
     consumer-enabled: ${NOTIFICATION_CONSUMER_ENABLED:false}
     poll-delay-ms: 2000
 
   security:
+    mode: local
     local-jwt:
       secret: ${LOCAL_JWT_SECRET:luxe-retail-local-dev-jwt-secret-key-min-32-chars!!}

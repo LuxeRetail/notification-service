@@ -15,13 +15,13 @@ import java.util.Optional;
 public class UserServiceClient implements CustomerContactPort {
 
     private final RestClient client;
-    private final String serviceToken;
+    private final ServiceTokenProvider tokens;
 
     public UserServiceClient(
             @Value("${app.user-service.base-url}") String baseUrl,
-            @Value("${app.user-service.token:}") String serviceToken
+            ServiceTokenProvider tokens
     ) {
-        this.serviceToken = serviceToken;
+        this.tokens = tokens;
 
         var factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(3000);
@@ -38,7 +38,7 @@ public class UserServiceClient implements CustomerContactPort {
             String customerId
     ) {
 
-        if (serviceToken.isBlank()) {
+        if (!tokens.configured()) {
             throw new IllegalStateException(
                     "User Service token is not configured"
             );
@@ -49,7 +49,7 @@ public class UserServiceClient implements CustomerContactPort {
             CustomerResponse response = client.get()
                     .uri("/api/users/customers/{id}", customerId)
                     .headers(headers ->
-                            headers.setBearerAuth(serviceToken))
+                            headers.setBearerAuth(tokens.token()))
                     .retrieve()
                     .body(CustomerResponse.class);
 

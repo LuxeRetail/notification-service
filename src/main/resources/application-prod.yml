@@ -23,4 +23,9 @@ app:
 
   user-service:
     base-url: ${USER_SERVICE_URL}
-    token: ${USER_SERVICE_TOKEN}
+  service-auth:
+    static-token: ""
+    token-uri: ${COGNITO_TOKEN_URI}
+    client-id: ${COGNITO_M2M_CLIENT_ID}
+    client-secret: ${COGNITO_M2M_CLIENT_SECRET}
+    scope: ${COGNITO_M2M_SCOPE:luxeretail-users/customers.read}
