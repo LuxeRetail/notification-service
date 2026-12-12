@@ -7,9 +7,15 @@ import org.springframework.context.annotation.Profile;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.sesv2.SesV2Client;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 
 @Configuration
 @Profile("prod")
+@ConditionalOnProperty(
+        name = "app.notification.email-mode",
+        havingValue = "ses",
+        matchIfMissing = true
+)
 public class SesConfig {
 
     @Bean

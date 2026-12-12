@@ -9,9 +9,15 @@ import org.springframework.stereotype.Component;
 
 import software.amazon.awssdk.services.sesv2.SesV2Client;
 import software.amazon.awssdk.services.sesv2.model.*;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 
 @Component
 @Profile("prod")
+@ConditionalOnProperty(
+        name = "app.notification.email-mode",
+        havingValue = "ses",
+        matchIfMissing = true
+)
 public class SesNotificationSender implements NotificationSender {
 
     private final SesV2Client sesClient;

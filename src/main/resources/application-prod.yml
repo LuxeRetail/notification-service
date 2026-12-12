@@ -4,9 +4,10 @@ spring:
       resourceserver:
         jwt:
           issuer-uri: ${COGNITO_ISSUER_URI}
+
 app:
   aws:
-    region: ${AWS_REGION:us-east-1}
+    region: ${AWS_REGION:ap-southeast-2}
 
     dynamodb:
       endpoint: ""
@@ -17,10 +18,20 @@ app:
       queue-name: ${AWS_SQS_ORDER_QUEUE:order-events}
 
   notification:
-    from-email: ${SES_FROM_EMAIL}
+    email-mode: ${NOTIFICATION_EMAIL_MODE:ses}
+    from-email: ${SES_FROM_EMAIL:}
     consumer-enabled: ${NOTIFICATION_CONSUMER_ENABLED:false}
     poll-delay-ms: 2000
 
+  security:
+    cognito:
+      client-id: ${COGNITO_USER_CLIENT_ID}
+
   user-service:
     base-url: ${USER_SERVICE_URL}
-    token: ${USER_SERVICE_TOKEN}
+
+    m2m:
+      token-url: ${COGNITO_TOKEN_URL}
+      client-id: ${COGNITO_CLIENT_ID}
+      client-secret: ${COGNITO_CLIENT_SECRET}
+      scope: ${COGNITO_SCOPE}

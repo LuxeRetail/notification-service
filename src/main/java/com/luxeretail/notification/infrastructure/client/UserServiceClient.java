@@ -10,70 +10,64 @@ import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 
 import java.util.Optional;
+import java.util.Objects;
 
 @Component
 public class UserServiceClient implements CustomerContactPort {
 
-    private final RestClient client;
-    private final String serviceToken;
+        private final RestClient client;
+        private final ServiceTokenProvider tokenProvider;
 
-    public UserServiceClient(
-            @Value("${app.user-service.base-url}") String baseUrl,
-            @Value("${app.user-service.token:}") String serviceToken
-    ) {
-        this.serviceToken = serviceToken;
+        public UserServiceClient(
+                        @Value("${app.user-service.base-url}") String baseUrl,
+                        ServiceTokenProvider tokenProvider) {
+                this.tokenProvider = tokenProvider;
 
-        var factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(3000);
-        factory.setReadTimeout(5000);
+                var factory = new SimpleClientHttpRequestFactory();
+                factory.setConnectTimeout(3000);
+                factory.setReadTimeout(5000);
 
-        this.client = RestClient.builder()
-                .baseUrl(baseUrl)
-                .requestFactory(factory)
-                .build();
-    }
-
-    @Override
-    public Optional<CustomerContact> findByCustomerId(
-            String customerId
-    ) {
-
-        if (serviceToken.isBlank()) {
-            throw new IllegalStateException(
-                    "User Service token is not configured"
-            );
+                this.client = RestClient.builder()
+                                .baseUrl(Objects.requireNonNull(baseUrl))
+                                .requestFactory(factory)
+                                .build();
         }
 
-        try {
+        @Override
+        public Optional<CustomerContact> findByCustomerId(
+                        String customerId) {
 
-            CustomerResponse response = client.get()
-                    .uri("/api/users/customers/{id}", customerId)
-                    .headers(headers ->
-                            headers.setBearerAuth(serviceToken))
-                    .retrieve()
-                    .body(CustomerResponse.class);
+                String accessToken = Objects.requireNonNull(
+                                tokenProvider.getAccessToken());
 
-            if (response == null || !customerId.equals(response.customerId())
-                    || response.contactEmail() == null || !response.contactEmail().matches("[^@\\s]+@[^@\\s]+\\.[^@\\s]+")) {
-                throw new IllegalStateException("User Service returned an invalid customer contact");
-            }
+                try {
 
-            return Optional.of(new CustomerContact(
-                    response.customerId(),
-                    response.contactEmail(),
-                    response.locale()
-            ));
+                        CustomerResponse response = client.get()
+                                        .uri("/api/users/customers/{id}", customerId)
+                                        .headers(headers -> headers.setBearerAuth(accessToken))
+                                        .retrieve()
+                                        .body(CustomerResponse.class);
 
-        } catch (HttpClientErrorException.NotFound exception) {
-            return Optional.empty();
+                        if (response == null || !customerId.equals(response.customerId())
+                                        || response.contactEmail() == null
+                                        || !response.contactEmail().matches("[^@\\s]+@[^@\\s]+\\.[^@\\s]+")) {
+                                throw new IllegalStateException("User Service returned an invalid customer contact");
+                        }
+
+                        return Optional.of(new CustomerContact(
+                                        response.customerId(),
+                                        response.contactEmail(),
+                                        response.locale()));
+
+                } catch (HttpClientErrorException.NotFound exception) {
+                        return Optional.empty();
+                }
         }
-    }
 
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    public record CustomerResponse(
-            String customerId,
-            String contactEmail,
-            String locale
-    ) {
-    }
+        @JsonIgnoreProperties(ignoreUnknown = true)
+        public record CustomerResponse(
+                        String customerId,
+                        String contactEmail,
+                        String locale) {
+        }
 }
