@@ -84,10 +84,11 @@ Delivery statuses:
 Start the required services from the infrastructure-service repository:
 
 ```bash
-docker compose up -d --build dynamodb elasticmq user-service notification-service
+docker compose up -d --build user-db notification-db elasticmq user-service notification-service
 ```
 
 Local development uses DynamoDB Local, ElasticMQ and simulated email delivery.
+The standalone local profile connects to Notification's own DynamoDB at `http://localhost:8004`.
 
 The SQS consumer is disabled by default. Configure a valid local User Service token and enable the consumer before processing events.
 
@@ -143,7 +144,7 @@ Successfully verified:
 - Dead Letter Queue routing
 - Postman API testing
 
-The Postman collection is available in the `postman/` directory.
+The Postman collection is available in [combined gateway collection](../api-gateway/api-client/collection/LuxeRetail.postman_collection.json) (open the `notification-service` folder).
 
 ## Production Deployment
 

@@ -5,7 +5,7 @@ app:
     secret-key: ${AWS_SECRET_ACCESS_KEY:x}
 
     dynamodb:
-      endpoint: ${DYNAMODB_ENDPOINT:http://localhost:8000}
+      endpoint: ${DYNAMODB_ENDPOINT:http://localhost:8004}
       table-name: ${NOTIFICATION_TABLE:notification_deliveries}
 
     sqs:
