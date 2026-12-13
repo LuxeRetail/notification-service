@@ -228,4 +228,23 @@ class NotificationServiceTest {
         assertThrows(IllegalArgumentException.class, () -> service.process(conflicting));
         verifyNoInteractions(sender, customerContactPort);
     }
+
+    @Test
+    void listsUnsentDeliveriesFirstThenTheNewestSent() {
+
+        var older = sentAt("older", Instant.parse("2026-12-01T00:00:00Z"));
+        var newer = sentAt("newer", Instant.parse("2026-12-02T00:00:00Z"));
+        var unsent = sentAt("unsent", null);
+        when(repository.findAll(500))
+                .thenReturn(java.util.List.of(older, unsent, newer));
+
+        assertEquals(java.util.List.of(unsent, newer, older), service.findRecent());
+    }
+
+    private NotificationDelivery sentAt(String id, Instant at) {
+
+        return new NotificationDelivery(id, recipientKey, "order-001", "customer-001",
+                NotificationChannel.EMAIL, "ORDER_CREATED", "en", DeliveryStatus.SENT,
+                1, null, null, null, at);
+    }
 }

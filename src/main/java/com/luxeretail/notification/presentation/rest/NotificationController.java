@@ -21,6 +21,11 @@ public class NotificationController {
         this.queryUseCase = queryUseCase;
     }
 
+    @GetMapping
+    public List<NotificationDelivery> getRecent() {
+        return queryUseCase.findRecent();
+    }
+
     @GetMapping("/events/{eventId}")
     public List<NotificationDelivery> getDeliveries(
             @PathVariable String eventId

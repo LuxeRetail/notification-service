@@ -108,6 +108,35 @@ class NotificationControllerTest {
                 .andExpect(status().isOk());
     }
 
+    @Test
+    void shouldListDeliveriesForStaff() throws Exception {
+
+        when(queryUseCase.findRecent())
+                .thenReturn(List.of(createDelivery()));
+
+        mockMvc.perform(get("/api/notifications")
+                        .with(jwt().authorities(
+                                new SimpleGrantedAuthority(
+                                        "ROLE_STAFF"
+                                ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].eventId")
+                        .value("event-001"));
+    }
+
+    @Test
+    void shouldNotListDeliveriesForCustomers() throws Exception {
+
+        mockMvc.perform(get("/api/notifications")
+                        .with(jwt().authorities(
+                                new SimpleGrantedAuthority(
+                                        "ROLE_CUSTOMER"
+                                ))))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(queryUseCase);
+    }
+
     private NotificationDelivery createDelivery() {
 
         return new NotificationDelivery(

@@ -16,6 +16,9 @@ public interface NotificationRepository {
 
     List<NotificationDelivery> findByEventId(String eventId);
 
+    /** Up to {@code limit} deliveries across all events, in no particular order. */
+    List<NotificationDelivery> findAll(int limit);
+
     boolean updateIfUnchanged(
             NotificationDelivery expected,
             NotificationDelivery updated

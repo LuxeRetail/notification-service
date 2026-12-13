@@ -100,6 +100,23 @@ public class DynamoDbNotificationRepository
     }
 
     @Override
+    public List<NotificationDelivery> findAll(int limit) {
+
+        List<NotificationDelivery> deliveries = new ArrayList<>();
+
+        for (var page : dynamoDb.scanPaginator(request -> request.tableName(tableName))) {
+            for (var item : page.items()) {
+                if (deliveries.size() == limit) {
+                    return deliveries;
+                }
+                deliveries.add(fromItem(item));
+            }
+        }
+
+        return deliveries;
+    }
+
+    @Override
     public boolean updateIfUnchanged(
             NotificationDelivery expected,
             NotificationDelivery updated

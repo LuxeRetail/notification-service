@@ -18,6 +18,7 @@ public class NotificationService implements
                 NotificationQueryUseCase {
 
         private static final int MAX_ATTEMPTS = 3;
+        private static final int MAX_LISTED = 500;
         private static final int PROCESSING_TIMEOUT_SECONDS = 120;
 
         private final NotificationRepository repository;
@@ -189,6 +190,15 @@ public class NotificationService implements
         @Override
         public List<NotificationDelivery> findByEventId(String eventId) {
                 return repository.findByEventId(eventId);
+        }
+
+        @Override
+        public List<NotificationDelivery> findRecent() {
+                return repository.findAll(MAX_LISTED).stream()
+                                .sorted(java.util.Comparator.comparing(
+                                                NotificationDelivery::sentAt,
+                                                java.util.Comparator.nullsFirst(java.util.Comparator.reverseOrder())))
+                                .toList();
         }
 
         private NotificationDelivery changeStatus(
