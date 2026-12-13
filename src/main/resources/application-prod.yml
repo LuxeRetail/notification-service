@@ -6,7 +6,7 @@ spring:
           issuer-uri: ${COGNITO_ISSUER_URI}
 app:
   aws:
-    region: ${AWS_REGION:us-east-1}
+    region: ${AWS_REGION}
 
     dynamodb:
       endpoint: ""
@@ -23,4 +23,4 @@ app:
 
   user-service:
     base-url: ${USER_SERVICE_URL}
-    token: ${USER_SERVICE_TOKEN}
+    token: ""

@@ -15,13 +15,14 @@ import java.util.Optional;
 public class UserServiceClient implements CustomerContactPort {
 
     private final RestClient client;
-    private final String serviceToken;
+    private final ServiceTokenProvider tokens;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public UserServiceClient(
             @Value("${app.user-service.base-url}") String baseUrl,
-            @Value("${app.user-service.token:}") String serviceToken
+            ServiceTokenProvider tokens
     ) {
-        this.serviceToken = serviceToken;
+        this.tokens = tokens;
 
         var factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(3000);
@@ -33,11 +34,16 @@ public class UserServiceClient implements CustomerContactPort {
                 .build();
     }
 
+    public UserServiceClient(String baseUrl, String localToken) {
+        this(baseUrl, new ServiceTokenProvider(localToken, "", "", "", ""));
+    }
+
     @Override
     public Optional<CustomerContact> findByCustomerId(
             String customerId
     ) {
 
+        String serviceToken = tokens.token();
         if (serviceToken.isBlank()) {
             throw new IllegalStateException(
                     "User Service token is not configured"
