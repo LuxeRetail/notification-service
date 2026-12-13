@@ -34,6 +34,8 @@ public class SqsOrderEventConsumer {
     private final ObjectMapper objectMapper;
     private final ProcessOrderEventUseCase useCase;
 
+    private final OrderEventTrace eventTrace;
+
     private String queueUrl;
     private String deadLetterUrl;
 
@@ -41,8 +43,10 @@ public class SqsOrderEventConsumer {
             SqsClient sqsClient,
             AwsProperties properties,
             ObjectMapper objectMapper,
-            ProcessOrderEventUseCase useCase
+            ProcessOrderEventUseCase useCase,
+            OrderEventTrace eventTrace
     ) {
+        this.eventTrace = eventTrace;
         this.sqsClient = sqsClient;
         this.properties = properties;
         this.objectMapper = objectMapper;
@@ -66,7 +70,9 @@ public class SqsOrderEventConsumer {
                             .messageSystemAttributeNames(software.amazon.awssdk.services.sqs.model.MessageSystemAttributeName.APPROXIMATE_RECEIVE_COUNT));
 
             for (Message message : response.messages()) {
-                processMessage(url, message);
+                var traceparent = message.messageAttributes().get(OrderEventTrace.TRACEPARENT);
+                eventTrace.process(traceparent == null ? null : traceparent.stringValue(),
+                        () -> processMessage(url, message));
             }
 
         } catch (QueueDoesNotExistException exception) {

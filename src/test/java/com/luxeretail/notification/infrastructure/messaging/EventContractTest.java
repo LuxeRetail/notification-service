@@ -22,7 +22,7 @@ class EventContractTest {
         }
         return Message.builder().body(mapper.writeValueAsString(body)).messageAttributes(attributes).build();
     }
-    SqsOrderEventConsumer consumer() { return new SqsOrderEventConsumer(null, null, mapper, null); }
+    SqsOrderEventConsumer consumer() { return new SqsOrderEventConsumer(null, null, mapper, null, null); }
     @Test void acceptsVersionedEventWithMatchingAttributes() throws Exception {
         assertEquals("OrderCreated", consumer().parseEvent(message(body())).eventType());
     }

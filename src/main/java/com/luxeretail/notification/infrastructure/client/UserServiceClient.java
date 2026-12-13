@@ -3,6 +3,8 @@ package com.luxeretail.notification.infrastructure.client;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.luxeretail.notification.application.port.outbound.CustomerContactPort;
 
+import io.micrometer.observation.ObservationRegistry;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -20,7 +22,8 @@ public class UserServiceClient implements CustomerContactPort {
     @org.springframework.beans.factory.annotation.Autowired
     public UserServiceClient(
             @Value("${app.user-service.base-url}") String baseUrl,
-            ServiceTokenProvider tokens
+            ServiceTokenProvider tokens,
+            ObservationRegistry observations
     ) {
         this.tokens = tokens;
 
@@ -31,11 +34,12 @@ public class UserServiceClient implements CustomerContactPort {
         this.client = RestClient.builder()
                 .baseUrl(baseUrl)
                 .requestFactory(factory)
+                .observationRegistry(observations)
                 .build();
     }
 
     public UserServiceClient(String baseUrl, String localToken) {
-        this(baseUrl, new ServiceTokenProvider(localToken, "", "", "", ""));
+        this(baseUrl, new ServiceTokenProvider(localToken, "", "", "", ""), ObservationRegistry.NOOP);
     }
 
     @Override
