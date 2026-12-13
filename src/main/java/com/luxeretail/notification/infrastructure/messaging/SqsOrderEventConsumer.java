@@ -1,7 +1,7 @@
 package com.luxeretail.notification.infrastructure.messaging;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import com.luxeretail.notification.application.dto.OrderEvent;
 import com.luxeretail.notification.application.port.inbound.ProcessOrderEventUseCase;
@@ -116,7 +116,7 @@ public class SqsOrderEventConsumer {
             int received = Integer.parseInt(message.attributes().getOrDefault(
                     software.amazon.awssdk.services.sqs.model.MessageSystemAttributeName.APPROXIMATE_RECEIVE_COUNT, "1"));
             boolean terminal = exception instanceof IllegalArgumentException
-                    || exception instanceof com.fasterxml.jackson.core.JsonProcessingException || received >= 3;
+                    || exception instanceof tools.jackson.core.JacksonException || received >= 3;
             if (terminal) {
                 try {
                     if (deadLetterUrl == null) {

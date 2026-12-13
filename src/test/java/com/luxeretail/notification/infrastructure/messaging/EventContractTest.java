@@ -1,6 +1,6 @@
 package com.luxeretail.notification.infrastructure.messaging;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import java.util.*;
 import software.amazon.awssdk.services.sqs.model.*;
