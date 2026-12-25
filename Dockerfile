@@ -4,7 +4,8 @@ COPY pom.xml .
 COPY src ./src
 RUN --mount=type=cache,target=/root/.m2,sharing=locked mvn -B -ntp package
 
-FROM eclipse-temurin:17-jre
+# Pin the Ubuntu 24.04 LTS runtime; the floating 17-jre tag moved to 26.04 and ships a vulnerable pebble binary.
+FROM eclipse-temurin:17-jre-noble
 RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/* \
