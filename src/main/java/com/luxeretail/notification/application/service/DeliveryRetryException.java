@@ -4,7 +4,10 @@ package com.luxeretail.notification.application.service;
 public final class DeliveryRetryException extends RuntimeException {
     private final int retryAfterSeconds;
     public DeliveryRetryException(String message, int seconds) {
-        super(message);
+        this(message, seconds, null);
+    }
+    public DeliveryRetryException(String message, int seconds, Throwable cause) {
+        super(message, cause);
         retryAfterSeconds = Math.max(1, Math.min(43200, seconds));
     }
     public int retryAfterSeconds() { return retryAfterSeconds; }

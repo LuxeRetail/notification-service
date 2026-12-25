@@ -3,6 +3,8 @@ package com.luxeretail.notification.infrastructure.delivery;
 import com.luxeretail.notification.application.port.outbound.NotificationSender;
 import com.luxeretail.notification.domain.NotificationChannel;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
@@ -13,6 +15,9 @@ import software.amazon.awssdk.services.sesv2.model.*;
 @Component
 @Profile("prod")
 public class SesNotificationSender implements NotificationSender {
+
+    private static final Logger log =
+            LoggerFactory.getLogger(SesNotificationSender.class);
 
     private final SesV2Client sesClient;
     private final String fromEmail;
@@ -67,6 +72,8 @@ public class SesNotificationSender implements NotificationSender {
 
                 .build();
 
-        return sesClient.sendEmail(request).messageId();
+        String messageId = sesClient.sendEmail(request).messageId();
+        log.info("SES accepted email: messageId={}, subject={}", messageId, subject);
+        return messageId;
     }
 }

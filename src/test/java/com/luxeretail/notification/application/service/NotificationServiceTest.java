@@ -201,6 +201,61 @@ class NotificationServiceTest {
     }
 
     @Test
+    void providerRejectionIsPersistedWithTheSesErrorCode() {
+
+        when(repository.createIfAbsent(any())).thenReturn(true);
+        when(repository.findById(eventId, recipientKey))
+                .thenReturn(Optional.of(createDelivery(DeliveryStatus.PENDING, 0)));
+        when(repository.updateIfUnchanged(any(), any())).thenReturn(true);
+        when(customerContactPort.findByCustomerId("customer-001"))
+                .thenReturn(Optional.of(new CustomerContactPort.CustomerContact(
+                        "customer-001", "test@example.com", "en")));
+        when(sender.send(any(), anyString(), anyString(), anyString()))
+                .thenThrow(software.amazon.awssdk.services.sesv2.model.SesV2Exception.builder()
+                        .statusCode(400)
+                        .awsErrorDetails(software.amazon.awssdk.awscore.exception.AwsErrorDetails.builder()
+                                .errorCode("MessageRejected")
+                                .errorMessage("Email address is not verified")
+                                .build())
+                        .build());
+
+        DeliveryRetryException retry = assertThrows(DeliveryRetryException.class, () -> service.process(createEvent()));
+        assertInstanceOf(software.amazon.awssdk.services.sesv2.model.SesV2Exception.class, retry.getCause());
+
+        ArgumentCaptor<NotificationDelivery> captor =
+                ArgumentCaptor.forClass(NotificationDelivery.class);
+        verify(repository, times(2)).updateIfUnchanged(any(), captor.capture());
+        NotificationDelivery result = captor.getAllValues().get(1);
+        assertEquals(DeliveryStatus.FAILED, result.status());
+        assertEquals("PROVIDER_MessageRejected", result.lastErrorCode());
+        assertEquals(1, result.attemptCount());
+        assertNotNull(result.nextAttemptAt());
+    }
+
+    @Test
+    void providerRejectionWithoutAnErrorCodeFallsBackToTheHttpStatus() {
+
+        when(repository.createIfAbsent(any())).thenReturn(true);
+        when(repository.findById(eventId, recipientKey))
+                .thenReturn(Optional.of(createDelivery(DeliveryStatus.PENDING, 0)));
+        when(repository.updateIfUnchanged(any(), any())).thenReturn(true);
+        when(customerContactPort.findByCustomerId("customer-001"))
+                .thenReturn(Optional.of(new CustomerContactPort.CustomerContact(
+                        "customer-001", "test@example.com", "en")));
+        when(sender.send(any(), anyString(), anyString(), anyString()))
+                .thenThrow(software.amazon.awssdk.services.sesv2.model.SesV2Exception.builder()
+                        .statusCode(400)
+                        .build());
+
+        assertThrows(DeliveryRetryException.class, () -> service.process(createEvent()));
+
+        ArgumentCaptor<NotificationDelivery> captor =
+                ArgumentCaptor.forClass(NotificationDelivery.class);
+        verify(repository, times(2)).updateIfUnchanged(any(), captor.capture());
+        assertEquals("PROVIDER_HTTP_400", captor.getAllValues().get(1).lastErrorCode());
+    }
+
+    @Test
     void shouldStopAfterMaximumAttempts() {
 
         when(repository.createIfAbsent(any()))

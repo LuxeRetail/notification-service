@@ -149,7 +149,7 @@ public class NotificationService implements
                                         DeliveryStatus.FAILED,
                                         processing.attemptCount(),
                                         null,
-                                        "DELIVERY_FAILED",
+                                        failureCode(exception),
                                         nextAttempt,
                                         null);
 
@@ -160,7 +160,7 @@ public class NotificationService implements
                         }
 
                         if (permanent) { throw new IllegalArgumentException("Permanent delivery validation failure", exception); }
-                        throw new DeliveryRetryException("Delivery failed; queue retry required", 60 * processing.attemptCount());
+                        throw new DeliveryRetryException("Delivery failed; queue retry required", 60 * processing.attemptCount(), exception);
                 }
 
                 NotificationDelivery sent = changeStatus(
@@ -241,6 +241,19 @@ public class NotificationService implements
 
         private boolean isBlank(String value) {
                 return value == null || value.isBlank();
+        }
+
+        private static String failureCode(RuntimeException exception) {
+                if (exception instanceof software.amazon.awssdk.awscore.exception.AwsServiceException serviceError) {
+                        String code = serviceError.awsErrorDetails() == null
+                                        ? null
+                                        : serviceError.awsErrorDetails().errorCode();
+                        if (code != null && code.matches("[A-Za-z0-9_.-]{1,48}")) {
+                                return "PROVIDER_" + code;
+                        }
+                        return "PROVIDER_HTTP_" + serviceError.statusCode();
+                }
+                return "DELIVERY_FAILED";
         }
 
         private static int remaining(Instant due) {
